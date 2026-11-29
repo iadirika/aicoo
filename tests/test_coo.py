@@ -26,12 +26,12 @@ class FakeOdoo:
     def __init__(self):
         self.stages = {"To do": 1, "In progress": 2, "Blocked": 3, "Waiting on others": 4, "Done": 5}
         self.emps = [
-            dict(id=1, name="Ifeanyi Adirika", user_id=[2, "x"], parent_id=False, mobile_phone="+2349076853077",
+            dict(id=1, name="Ifeanyi Adirika", user_id=[2, "x"], parent_id=False, mobile_phone="+2348000000001",
                  x_system_role="executive", x_can_assign=True),
-            dict(id=10, name="Esther Ukachi", user_id=[20, "x"], parent_id=[1, "x"], mobile_phone="0810 397 0010",
+            dict(id=10, name="Esther Ukachi", user_id=[20, "x"], parent_id=[1, "x"], mobile_phone="0800 000 0002",
                  x_system_role="manager", x_can_assign=True),
             dict(id=11, name="Joseph Olorunmeyan", user_id=[21, "x"], parent_id=[10, "x"],
-                 mobile_phone="234 816 188 3639", x_system_role="staff", x_can_assign=False),
+                 mobile_phone="234 800 000 0003", x_system_role="staff", x_can_assign=False),
         ]
         self.tasks = {}
         self.notes = []
@@ -80,8 +80,8 @@ def env(tmp_path):
 
 
 def test_phone_normalisation():
-    assert normalise_phone("0810 397 0010") == "+2348103970010"
-    assert normalise_phone("234 816 188 3639") == "+2348161883639"
+    assert normalise_phone("0800 000 0002") == "+2348000000002"
+    assert normalise_phone("234 800 000 0003") == "+2348000000003"
 
 
 def test_working_hours_skip_nights_and_weekends():
@@ -94,20 +94,20 @@ def test_message_ladder(env):
     odoo, msg, coo = env
     t = odoo.add_task("Lock down server", 21, at(2026, 12, 10, 17))
     coo.send_checkin(t, at(2026, 12, 2, 9))
-    assert msg.sent[-1]["to"] == "+2348161883639" and len(msg.sent[-1]["choices"]) == 4
+    assert msg.sent[-1]["to"] == "+2348000000003" and len(msg.sent[-1]["choices"]) == 4
     assert coo.escalation_sweep(at(2026, 12, 2, 10)) == []                 # 1h: nothing yet
     assert coo.escalation_sweep(at(2026, 12, 2, 11, 5)) == ["nudge:Joseph Olorunmeyan"]
     assert coo.escalation_sweep(at(2026, 12, 2, 13, 5)) == ["call:Joseph Olorunmeyan"]
     assert msg.sent[-1]["type"] == "call"
     assert coo.escalation_sweep(at(2026, 12, 2, 17, 15)) == ["tell_manager:Joseph Olorunmeyan"]
-    assert msg.sent[-1]["to"] == "+2348103970010"  # Esther, his manager
+    assert msg.sent[-1]["to"] == "+2348000000002"  # Esther, his manager
 
 
 def test_reply_stops_the_ladder_and_updates_odoo(env):
     odoo, msg, coo = env
     t = odoo.add_task("Fix DID renewals", 21, at(2026, 12, 10, 17))
     req = coo.send_checkin(t, at(2026, 12, 2, 9))
-    joseph = coo.person_for_phone("+2348161883639")
+    joseph = coo.person_for_phone("+2348000000003")
     reply = coo.handle_choice(joseph, f"blocked:{t['id']}:{req}", at(2026, 12, 2, 9, 20))
     assert "blocking" in reply
     assert odoo.tasks[t["id"]]["stage_id"][1] == "Blocked"
@@ -123,7 +123,7 @@ def test_task_ladder_and_needs_new_date(env):
     assert f"task1:{late['id']}" in out and f"task1:{flagged['id']}" not in out
     out = coo.escalation_sweep(at(2026, 12, 3, 9))           # 3 working days late
     assert f"task3:{late['id']}" in out
-    assert any(m["to"] == "+2348103970010" and "Overdue in your team" in m["text"] for m in msg.sent)
+    assert any(m["to"] == "+2348000000002" and "Overdue in your team" in m["text"] for m in msg.sent)
     assert coo.escalation_sweep(at(2026, 12, 3, 9, 15)) == []  # not repeated
 
 
@@ -132,7 +132,7 @@ def test_new_date_flow(env):
     t = odoo.add_task("Old task", 21, at(2026, 11, 25, 17), x_needs_new_date=True, x_original_deadline="2026-11-25")
     assert coo.ask_for_missing_dates(at(2026, 12, 1, 9)) == 1
     assert coo.ask_for_missing_dates(at(2026, 12, 1, 9, 5)) == 0  # does not ask twice
-    joseph = coo.person_for_phone("+2348161883639")
+    joseph = coo.person_for_phone("+2348000000003")
     d = quick_date("Friday", date(2026, 12, 1))
     assert d == date(2026, 12, 4)
     coo.set_new_date(joseph, t["id"], d)
@@ -164,14 +164,14 @@ def test_brief_and_scorecard(env):
 def test_agent_permissions(env):
     odoo, msg, coo = env
     agent = Agent(coo, client=object())
-    joseph = coo.person_for_phone("+2348161883639")
-    esther = coo.person_for_phone("+2348103970010")
+    joseph = coo.person_for_phone("+2348000000003")
+    esther = coo.person_for_phone("+2348000000002")
     r = agent.run_tool(joseph, "create_task", dict(title="x", owner_name="Esther", deadline="2026-12-10",
                                                    project_name="Infra"))
     assert "not set up to assign" in r["error"]
     r = agent.run_tool(esther, "create_task", dict(title="Rotate keys", owner_name="Joseph", deadline="2026-12-10",
                                                    project_name="Infra"))
-    assert r["ok"] and msg.sent[-1]["to"] == "+2348161883639"
+    assert r["ok"] and msg.sent[-1]["to"] == "+2348000000003"
     t = odoo.add_task("Esther's own", 20, at(2026, 12, 10, 17))
     r = agent.run_tool(joseph, "update_task", dict(task_id=t["id"], status="Done"))
     assert "Only the owner" in r["error"]
